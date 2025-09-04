@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GDACS Live Disaster Map - Prototype</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        #map {
+            height: 100vh;
+            width: 100%;
+        }
+        
+        .header {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            backdrop-filter: blur(10px);
+        }
+        
+        .header h1 {
+            font-size: 18px;
+            font-weight: 600;
+            color: #1f2937;
+            margin-bottom: 8px;
+        }
+        
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            color: #6b7280;
+        }
+        
+        .live-indicator {
+            width: 8px;
+            height: 8px;
+            background: #10b981;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .legend {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            backdrop-filter: blur(10px);
+        }
+        
+        .legend h3 {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #1f2937;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+            font-size: 12px;
+            color: #4b5563;
+        }
+        
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        
+        .stats {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            backdrop-filter: blur(10px);
+            min-width: 200px;
+        }
+        
+        .stats h3 {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #1f2937;
+        }
+        
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            font-size: 12px;
+        }
+        
+        .stat-label {
+            color: #6b7280;
+        }
+        
+        .stat-value {
+            font-weight: 600;
+            color: #1f2937;
+        }
+        
+        .popup-content {
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        
+        .popup-title {
+            font-weight: 600;
+            color: #1f2937;
+            margin-bottom: 8px;
+        }
+        
+        .popup-detail {
+            margin-bottom: 4px;
+            color: #4b5563;
+        }
+        
+        .severity-high { background: #dc2626; }
+        .severity-medium { background: #ea580c; }
+        .severity-low { background: #eab308; }
+        .severity-info { background: #3b82f6; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>GDACS Live Disaster Map</h1>
+        <div class="status">
+            <div class="live-indicator"></div>
+            <span>Live Updates • Prototype Mode</span>
+        </div>
+    </div>
+    
+    <div class="stats">
+        <h3>Active Alerts</h3>
+        <div class="stat-item">
+            <span class="stat-label">High Severity:</span>
+            <span class="stat-value" id="high-count">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">Medium Severity:</span>
+            <span class="stat-value" id="medium-count">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">Low Severity:</span>
+            <span class="stat-value" id="low-count">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">Total Events:</span>
+            <span class="stat-value" id="total-count">0</span>
+        </div>
+    </div>
+    
+    <div class="legend">
+        <h3>Disaster Types</h3>
+        <div class="legend-item">
+            <div class="legend-color severity-high"></div>
+            <span>High Severity</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color severity-medium"></div>
+            <span>Medium Severity</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color severity-low"></div>
+            <span>Low Severity</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color severity-info"></div>
+            <span>Information</span>
+        </div>
+    </div>
+    
+    <div id="map"></div>
+    
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Initialize the map
+        const map = L.map('map').setView([20, 0], 2);
+        
+        // Add tile layer
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+        
+        // Mock disaster data (simulating GDACS feed)
+        const mockDisasters = [
+            {
+                id: 1,
+                type: 'Earthquake',
+                severity: 'high',
+                magnitude: 7.2,
+                location: 'Pacific Ring of Fire',
+                lat: 35.6762,
+                lng: 139.6503,
+                population: '12.5M affected',
+                time: '2 hours ago'
+            },
+            {
+                id: 2,
+                type: 'Tropical Cyclone',
+                severity: 'medium',
+                magnitude: 'Category 3',
+                location: 'Atlantic Ocean',
+                lat: 25.7617,
+                lng: -80.1918,
+                population: '2.1M at risk',
+                time: '6 hours ago'
+            },
+            {
+                id: 3,
+                type: 'Flood',
+                severity: 'high',
+                magnitude: 'Severe',
+                location: 'Southeast Asia',
+                lat: 13.7563,
+                lng: 100.5018,
+                population: '850K affected',
+                time: '1 day ago'
+            },
+            {
+                id: 4,
+                type: 'Wildfire',
+                severity: 'medium',
+                magnitude: 'Large',
+                location: 'California',
+                lat: 34.0522,
+                lng: -118.2437,
+                population: '45K evacuated',
+                time: '3 hours ago'
+            },
+            {
+                id: 5,
+                type: 'Volcanic Activity',
+                severity: 'low',
+                magnitude: 'Alert Level 2',
+                location: 'Indonesia',
+                lat: -7.5420,
+                lng: 110.7725,
+                population: '120K monitoring',
+                time: '12 hours ago'
+            },
+            {
+                id: 6,
+                type: 'Earthquake',
+                severity: 'medium',
+                magnitude: 6.1,
+                location: 'Chile',
+                lat: -33.4489,
+                lng: -70.6693,
+                population: '3.2M felt',
+                time: '8 hours ago'
+            },
+            {
+                id: 7,
+                type: 'Flood',
+                severity: 'low',
+                magnitude: 'Moderate',
+                location: 'India',
+                lat: 28.7041,
+                lng: 77.1025,
+                population: '200K affected',
+                time: '1 day ago'
+            }
+        ];
+        
+        // Color mapping for severity levels
+        const severityColors = {
+            'high': '#dc2626',
+            'medium': '#ea580c',
+            'low': '#eab308',
+            'info': '#3b82f6'
+        };
+        
+        // Add markers to the map
+        mockDisasters.forEach(disaster => {
+            const marker = L.circleMarker([disaster.lat, disaster.lng], {
+                color: '#fff',
+                fillColor: severityColors[disaster.severity],
+                fillOpacity: 0.8,
+                radius: disaster.severity === 'high' ? 12 : disaster.severity === 'medium' ? 10 : 8,
+                weight: 2
+            }).addTo(map);
+            
+            // Create popup content
+            const popupContent = `
+                <div class="popup-content">
+                    <div class="popup-title">${disaster.type}</div>
+                    <div class="popup-detail"><strong>Location:</strong> ${disaster.location}</div>
+                    <div class="popup-detail"><strong>Magnitude:</strong> ${disaster.magnitude}</div>
+                    <div class="popup-detail"><strong>Population:</strong> ${disaster.population}</div>
+                    <div class="popup-detail"><strong>Time:</strong> ${disaster.time}</div>
+                    <div class="popup-detail"><strong>Severity:</strong> ${disaster.severity.toUpperCase()}</div>
+                </div>
+            `;
+            
+            marker.bindPopup(popupContent);
+        });
+        
+        // Update statistics
+        function updateStats() {
+            const stats = mockDisasters.reduce((acc, disaster) => {
+                acc[disaster.severity] = (acc[disaster.severity] || 0) + 1;
+                acc.total++;
+                return acc;
+            }, { high: 0, medium: 0, low: 0, total: 0 });
+            
+            document.getElementById('high-count').textContent = stats.high;
+            document.getElementById('medium-count').textContent = stats.medium;
+            document.getElementById('low-count').textContent = stats.low;
+            document.getElementById('total-count').textContent = stats.total;
+        }
+        
+        // Initialize stats
+        updateStats();
+        
+        // Simulate live updates every 30 seconds
+        setInterval(() => {
+            // In a real application, this would fetch new data from GDACS API
+            console.log('Checking for new disaster updates...');
+        }, 30000);
+    </script>
+</body>
+</html>
